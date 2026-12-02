@@ -45,6 +45,9 @@ pub enum Error {
 	/// converted to the appropriate format.
 	ConversionFailure,
 
+	/// An owned write replaced the previous clipboard but failed to publish all its formats.
+	PartialWrite(Box<Error>),
+
 	/// Any error that doesn't fit the other error types.
 	///
 	/// The `description` field is only meant to help the developer and should not be relied on as a
@@ -60,6 +63,7 @@ impl std::fmt::Display for Error {
 			Error::ClipboardOccupied => f.write_str("The native clipboard is not accessible due to being held by an other party."),
 			Error::ConversionFailure => f.write_str("The image or the text that was about the be transferred to/from the clipboard could not be converted to the appropriate format."),
 			Error::Unknown { description } => f.write_fmt(format_args!("arboard: {description}")),
+			Error::PartialWrite(error) => write!(f, "Clipboard write was incomplete: {error}"),
 		}
 	}
 }
@@ -83,6 +87,7 @@ impl std::fmt::Debug for Error {
 			ClipboardNotSupported,
 			ClipboardOccupied,
 			ConversionFailure,
+			PartialWrite(_),
 			Unknown { .. }
 		);
 		f.write_fmt(format_args!("{} - \"{}\"", name, self))

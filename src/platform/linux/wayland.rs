@@ -18,7 +18,9 @@ const MIME_HTML: &'static str = "text/html";
 const MIME_RTF: &'static str = "text/rtf";
 const MIME_URL_LIST: &'static str = "text/uri-list";
 
-pub(crate) struct Clipboard {}
+pub(crate) struct Clipboard {
+	pub(super) owned: Option<copy::CopyHandle>,
+}
 
 impl TryInto<copy::ClipboardType> for LinuxClipboardKind {
 	type Error = Error;
@@ -51,7 +53,7 @@ impl Clipboard {
 		if let Err(e) = is_primary_selection_supported() {
 			return Err(into_unknown("failed to check is_primary_selection_supported", e));
 		}
-		Ok(Self {})
+		Ok(Self { owned: None })
 	}
 
 	fn set_source(
@@ -493,6 +495,40 @@ impl Clipboard {
 		selection: LinuxClipboardKind,
 		wait: WaitConfig,
 	) -> Result<(), Error> {
+		self.set_multi_source(Self::format_sources(data)?, selection, wait)
+	}
+
+	pub(crate) fn set_owned_formats(&mut self, data: &[ClipboardData]) -> Result<(), Error> {
+		let sources = Self::format_sources(data)?;
+		let (tx, rx) = std::sync::mpsc::sync_channel(1);
+		std::thread::Builder::new()
+			.spawn(move || {
+				let mut opts = Options::new();
+				opts.foreground(true);
+				match opts.prepare_copy_multi(sources) {
+					Ok(mut copy) => {
+						if tx.send(Ok(copy.clear_handle())).is_err() {
+							return;
+						}
+						if let Err(error) = copy.serve() {
+							log::warn!("Failed to serve clipboard data: {error}");
+						}
+					}
+					Err(error) => {
+						let _ = tx.send(Err(error));
+					}
+				}
+			})
+			.map_err(|e| into_unknown("failed to start Wayland clipboard publisher", e))?;
+		let handle = rx
+			.recv()
+			.map_err(|e| into_unknown("Wayland clipboard publisher stopped", e))?
+			.map_err(|e| into_unknown("failed to publish Wayland clipboard", e))?;
+		self.owned = Some(handle);
+		Ok(())
+	}
+
+	fn format_sources(data: &[ClipboardData]) -> Result<Vec<MimeSource>, Error> {
 		let mut sources = Vec::new();
 		for item in data {
 			match item {
@@ -525,6 +561,6 @@ impl Clipboard {
 				_ => {}
 			}
 		}
-		self.set_multi_source(sources, selection, wait)
+		Ok(sources)
 	}
 }

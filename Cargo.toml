@@ -39,7 +39,7 @@ percent-encoding = {version  ="2.3"}
 
 [target.'cfg(all(unix, not(any(target_os="macos", target_os="android", target_os="emscripten"))))'.dependencies]
 x11rb = { version = "0.13" }
-wl-clipboard-rs = { version = "0.9", optional = true }
+wl-clipboard-rs = { git = "https://github.com/fufesou/wl-clipboard-rs", rev = "558f5b738e11feb9ebfe8e2436ba887a90e141a5", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"] }
 parking_lot = "0.12"
 percent-encoding = {version  ="2.3"}

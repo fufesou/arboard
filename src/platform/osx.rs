@@ -113,6 +113,38 @@ impl UnwindSafe for Clipboard {}
 impl RefUnwindSafe for Clipboard {}
 
 impl Clipboard {
+	pub(crate) fn clear_owned(&mut self, format: &str, marker: &[u8]) -> Result<(), Error> {
+		autoreleasepool(|_| unsafe {
+			let generation = self.pasteboard.changeCount();
+			let items = self.pasteboard.pasteboardItems().ok_or_else(|| Error::Unknown {
+				description: "Cannot read pasteboard items".into(),
+			})?;
+			let format = NSString::from_str(format);
+			if !items
+				.iter()
+				.any(|item| item.dataForType(&format).map_or(false, |data| data.bytes() == marker))
+			{
+				return Ok(());
+			}
+			let empty = NSData::new();
+			// Items are bound to their pasteboard generation. AppKit rejects a write to a stale item.
+			for item in items.iter() {
+				for ty in item.types().iter() {
+					if *ty == *format || item.setData_forType(&empty, &ty) {
+						continue;
+					}
+					if self.pasteboard.changeCount() != generation {
+						return Ok(());
+					}
+					return Err(Error::Unknown {
+						description: "Could not clear the owned pasteboard item".into(),
+					});
+				}
+			}
+			Ok(())
+		})
+	}
+
 	pub(crate) fn new() -> Result<Clipboard, Error> {
 		// Rust only supports 10.7+, while `generalPasteboard` first appeared
 		// in 10.0, so this should always be available.
@@ -758,5 +790,34 @@ impl<'clipboard> Clear<'clipboard> {
 	pub(crate) fn clear(self) -> Result<(), Error> {
 		self.clipboard.clear();
 		Ok(())
+	}
+}
+
+#[cfg(test)]
+mod owned_tests {
+	use super::*;
+
+	#[test]
+	fn clear_owned_erases_each_pasteboard_item_and_preserves_a_new_copy() {
+		let board = unsafe { NSPasteboard::pasteboardWithUniqueName() };
+		let mut clipboard = Clipboard { pasteboard: board.clone() };
+		let format = "org.arboard.test.owner";
+		Set::new(&mut clipboard)
+			.formats(&[
+				ClipboardData::Text("remote".into()),
+				ClipboardData::Html("<b>remote</b>".into()),
+				ClipboardData::Image(ImageData::svg("<svg/>")),
+				ClipboardData::Special((format.into(), vec![1])),
+			])
+			.unwrap();
+		clipboard.clear_owned(format, &[1]).unwrap();
+		assert_eq!(Get::new(&mut clipboard).text().unwrap(), "");
+		assert_eq!(Get::new(&mut clipboard).html().unwrap(), "");
+		assert!(unsafe { board.stringForType(&NSString::from_str(NS_PASTEBOARD_TYPE_SVG)) }
+			.unwrap()
+			.is_empty());
+		Set::new(&mut clipboard).text("local".into()).unwrap();
+		clipboard.clear_owned(format, &[1]).unwrap();
+		assert_eq!(Get::new(&mut clipboard).text().unwrap(), "local");
 	}
 }

@@ -83,6 +83,19 @@ pub(crate) enum Clipboard {
 }
 
 impl Clipboard {
+	pub(crate) fn clear_owned(&mut self, format: &str, marker: &[u8]) -> Result<(), Error> {
+		match self {
+			Self::X11(clipboard) => clipboard.clear_owned(format, marker),
+			#[cfg(feature = "wayland-data-control")]
+			Self::WlDataControl(clipboard) => {
+				if let Some(handle) = &clipboard.owned {
+					handle.clear_if_matches(format, marker);
+				}
+				Ok(())
+			}
+		}
+	}
+
 	pub(crate) fn new() -> Result<Self, Error> {
 		#[cfg(feature = "wayland-data-control")]
 		{

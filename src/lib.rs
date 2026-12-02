@@ -184,6 +184,28 @@ impl Clipboard {
 		self.set().formats(data)
 	}
 
+	/// Publishes formats that may later be cleared using a caller-supplied special format as a marker.
+	pub fn set_owned_formats(&mut self, data: &[ClipboardData]) -> Result<(), Error> {
+		#[cfg(windows)]
+		return self.platform.set_owned_formats(data);
+		#[cfg(all(
+			unix,
+			not(any(target_os = "macos", target_os = "android", target_os = "emscripten")),
+			feature = "wayland-data-control"
+		))]
+		if let platform::Clipboard::WlDataControl(clipboard) = &mut self.platform {
+			return clipboard.set_owned_formats(data);
+		}
+		#[cfg(not(windows))]
+		self.set_formats(data)
+	}
+
+	/// Clears the payload of a matching publication without replacing a newer selection.
+	/// The marker is retained so clipboard monitors can recognize the empty content.
+	pub fn clear_owned(&mut self, format: &str, marker: &[u8]) -> Result<(), Error> {
+		self.platform.clear_owned(format, marker)
+	}
+
 	/// Clears any contents that may be present from the platform's default clipboard,
 	/// regardless of the format of the data.
 	///

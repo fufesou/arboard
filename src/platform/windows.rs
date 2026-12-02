@@ -544,6 +544,28 @@ struct OpenClipboard<'clipboard> {
 }
 
 impl Clipboard {
+	pub(crate) fn set_owned_formats(&mut self, data: &[ClipboardData]) -> Result<(), Error> {
+		let _open = self.open()?;
+		clipboard_win::raw::empty()
+			.map_err(|e| map_error_code("Failed to empty the clipboard", e))?;
+		Set::write_formats(data).map_err(|error| Error::PartialWrite(Box::new(error)))
+	}
+
+	pub(crate) fn clear_owned(&mut self, format: &str, marker: &[u8]) -> Result<(), Error> {
+		// Keep the same OpenClipboard guard through verification and replacement.
+		let _open = self.open()?;
+		match Get::special_(format) {
+			Ok(data)
+				if data.strip_prefix(marker).map_or(false, |pad| pad.iter().all(|&b| b == 0)) => {}
+			Ok(_) | Err(Error::ContentNotAvailable) => return Ok(()),
+			Err(error) => return Err(error),
+		}
+		clipboard_win::raw::empty()
+			.map_err(|e| map_error_code("Failed to empty the clipboard", e))?;
+		Set::special_(format, marker)?;
+		Set::text_(Cow::Borrowed(""), false)
+	}
+
 	const DEFAULT_OPEN_ATTEMPTS: usize = 5;
 
 	pub(crate) fn new() -> Result<Self, Error> {
@@ -1013,6 +1035,16 @@ impl<'clipboard> Set<'clipboard> {
 			return Err(map_error_code("Failed to empty the clipboard", e));
 		};
 
+		Self::write_formats(data)?;
+		add_clipboard_exclusions(
+			open_clipboard,
+			self.exclude_from_monitoring,
+			self.exclude_from_cloud,
+			self.exclude_from_history,
+		)
+	}
+
+	fn write_formats(data: &[ClipboardData]) -> Result<(), Error> {
 		for item in data.iter() {
 			match item {
 				ClipboardData::Text(text) => {
@@ -1035,12 +1067,7 @@ impl<'clipboard> Set<'clipboard> {
 			}
 		}
 
-		add_clipboard_exclusions(
-			open_clipboard,
-			self.exclude_from_monitoring,
-			self.exclude_from_cloud,
-			self.exclude_from_history,
-		)
+		Ok(())
 	}
 }
 

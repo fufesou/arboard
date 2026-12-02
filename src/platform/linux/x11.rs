@@ -1127,6 +1127,17 @@ impl Clipboard {
 		Ok(ClipboardDataX11 { bytes: data.to_vec(), format: atom })
 	}
 
+	pub(crate) fn clear_owned(&self, format: &str, marker: &[u8]) -> Result<()> {
+		let tag = self.special_to_clip_data(format, marker)?;
+		let mut current = self.inner.clipboard.data.write();
+		let Some(data) = current.as_mut() else { return Ok(()) };
+		if data.iter().any(|d| d.format == tag.format && d.bytes == marker) {
+			// Only change what our selection window serves. Never reclaim another window's selection.
+			*data = vec![self.text_to_clip_data(Cow::Borrowed("")), tag];
+		}
+		Ok(())
+	}
+
 	pub(crate) fn get_formats(
 		&self,
 		formats: &[ClipboardFormat],
