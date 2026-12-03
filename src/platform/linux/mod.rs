@@ -89,7 +89,9 @@ impl Clipboard {
 			#[cfg(feature = "wayland-data-control")]
 			Self::WlDataControl(clipboard) => {
 				if let Some(handle) = &clipboard.owned {
-					handle.clear_if_matches(format, marker);
+					handle
+						.clear_if_matches(format, marker)
+						.map_err(|e| into_unknown("failed to clear the owned Wayland selection", e))?;
 				}
 				Ok(())
 			}

@@ -944,7 +944,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "wl-clipboard-rs"
 version = "0.9.3"
-source = "git+https://github.com/fufesou/wl-clipboard-rs?rev=558f5b738e11feb9ebfe8e2436ba887a90e141a5#558f5b738e11feb9ebfe8e2436ba887a90e141a5"
+source = "git+https://github.com/fufesou/wl-clipboard-rs?rev=31ee6cc73be9a85fa34cacc18cfea7e4ba9f0b13#31ee6cc73be9a85fa34cacc18cfea7e4ba9f0b13"
 dependencies = [
  "libc",
  "log",
